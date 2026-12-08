@@ -1,5 +1,6 @@
 package com.example.trmtr;
 
+import com.trmtgtnh.api.Inspection;
 import com.trmtgtnh.api.Queries;
 import com.trmtgtnh.api.Registrar;
 import com.trmtgtnh.api.Trmtr;
@@ -21,7 +22,8 @@ import com.trmtgtnh.api.WearerRule;
  * <li>A listener: a player holding the charm wears it half as hard too (a wearer rule weighs mobs, never a player's
  * step), and every change of wear on one of the example's blocks is said in the example's log.</li>
  * <li>A render hook for {@code example:runestone}: a rune inlaid in the worn top, deeper with each stage.</li>
- * <li>A query, {@link #describe}, which each loader's {@code /examplewear} command answers with.</li>
+ * <li>A query, {@link #describe}, which each loader's {@code /examplewear} command answers with: the record there, and
+ * from trmtr-api 1.1 what {@code inspect} adds to it.</li>
  * </ul>
  *
  * The data the example gives (its families, looks and shapes) is in its files under {@code assets/example/trmtr/},
@@ -85,7 +87,7 @@ public final class ExamplePlugin implements TrmtrPlugin {
         Wear wear = queries.wearAt(level, x, y, z);
         if (wear == null) {
             String family = queries.familyAt(level, x, y, z);
-            return at + " family=" + (family == null ? "none" : family) + " unworn";
+            return at + " family=" + (family == null ? "none" : family) + " unworn" + inspected(trmtr, level, x, y, z);
         }
         return at + " family="
             + wear.family()
@@ -95,7 +97,40 @@ public final class ExamplePlugin implements TrmtrPlugin {
             + wear.step()
             + "/"
             + wear.steps()
-            + (wear.frozen() ? " frozen" : "");
+            + (wear.frozen() ? " frozen" : "")
+            + inspected(trmtr, level, x, y, z);
+    }
+
+    /**
+     * What {@code inspect} adds, on a TRMTR whose API has it (1.1): the server's figures, and the reinforcement, ward
+     * and path light any block may carry. Asked first with {@code atLeast}, as a mod built against a later minor asks
+     * before it calls anything newer than what it requires.
+     */
+    static String inspected(Trmtr trmtr, Object level, int x, int y, int z) {
+        if (!trmtr.atLeast(1, 1)) return "";
+        Inspection seen = trmtr.queries()
+            .inspect(level, x, y, z);
+        if (seen == null) return "";
+        StringBuilder out = new StringBuilder(" |");
+        if (seen.towardNext() >= 0f) out.append(" toward=")
+            .append(Math.round(seen.towardNext() * 100f))
+            .append('%');
+        if (seen.recoversInSeconds() >= 0) out.append(" recoversIn=")
+            .append(seen.recoversInSeconds())
+            .append('s');
+        if (seen.lastStepSeconds() >= 0) out.append(" lastStep=")
+            .append(seen.lastStepSeconds())
+            .append('s');
+        out.append(" reinforced=")
+            .append(seen.reinforcement());
+        if (seen.wardsHostile()) out.append(" wardsHostile");
+        if (seen.wardsPassive()) out.append(" wardsPassive");
+        if (seen.pathLight() > 0) out.append(" light=")
+            .append(seen.pathLight())
+            .append('/')
+            .append(seen.pathLightColor());
+        out.append(seen.drawn() ? " drawn" : " notDrawn");
+        return out.toString();
     }
 
     /** A mob holding the charm wears the ground half as hard. */

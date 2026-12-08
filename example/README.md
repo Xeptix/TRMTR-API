@@ -17,7 +17,9 @@ A small mod that uses everything trmtr-api offers, written as any mod would writ
   - a `WearListener` that halves a player's wear the same way (a wearer rule weighs mobs, never a player's step) and
     writes a line to the log for every change of wear on the example's blocks;
   - a `WearRenderer` for the runestone, which inlays a rune in its worn top, a pixel deeper with each stage.
-- **`/examplewear`**: the wear under the player, or at `x y z`, read through `Queries`.
+- **`/examplewear`**: the wear under the player, or at `x y z`, read through `Queries`, and from trmtr-api 1.1 what
+  `Queries.inspect` adds: how far toward the next step, when it recovers, the last step, and the reinforcement, ward
+  and path light there, worn or not.
   `/examplewear hook off` hands the runestone back to TRMTR, which then draws the stage pictures a pack gives it;
   `/examplewear hook on` takes it back. The switch is the drawing game's own, so it is for single player.
 

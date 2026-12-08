@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "TRMTR data, format 1",
-  "description": "The files a mod, a pack or a config folder gives TRMT: Reimagined, under trmtr/<kind>/<name>.json, and the plugin.json beside them. A file's kind is its folder, so point an editor at #/$defs/families, #/$defs/looks, #/$defs/shapes, #/$defs/wearers or #/$defs/plugin; the whole schema accepts any of the five. TRMTR itself warns once about a key it does not know and goes on, where this schema marks it. FORMAT.md is the prose for every key here.",
+  "description": "The files a mod, a pack or a config folder gives TRMT: Reimagined, under trmtr/<kind>/<name>.json, and the plugin.json beside them. A file's kind is its folder, so point an editor at #/$defs/families, #/$defs/looks, #/$defs/shapes, #/$defs/wearers, #/$defs/patterns, #/$defs/spreads or #/$defs/plugin; the whole schema accepts any of the seven. TRMTR itself warns once about a key it does not know and goes on, where this schema marks it. FORMAT.md is the prose for every key here.",
   "anyOf": [
     { "$ref": "#/$defs/families" },
     { "$ref": "#/$defs/looks" },
     { "$ref": "#/$defs/shapes" },
     { "$ref": "#/$defs/wearers" },
+    { "$ref": "#/$defs/patterns" },
+    { "$ref": "#/$defs/spreads" },
     { "$ref": "#/$defs/plugin" }
   ],
   "$defs": {
@@ -89,6 +91,11 @@
                    "snow", "ice", "flesh", "taint", "sculk", "cloud", "none"]
         },
         "resistance": { "type": "number", "minimum": 1.0, "maximum": 64.0 },
+        "resistanceOf": {
+          "type": "string",
+          "enum": ["grass", "dirt", "sand", "gravel", "stone", "cobble", "leaves", "vegetation", "nether", "end",
+                   "snow", "ice", "flesh", "taint", "sculk", "cloud"]
+        },
         "repairWith": { "$ref": "#/$defs/blockList" },
         "cover": { "type": "string", "enum": ["breaks", "holds"] },
         "wearsThroughTo": { "$ref": "#/$defs/familyChain" }
@@ -112,7 +119,12 @@
         "face": { "$ref": "#/$defs/texture" },
         "innerLayer": { "$ref": "#/$defs/texture" },
         "stages": { "$ref": "#/$defs/stagePictures" },
-        "turns": { "type": "boolean" }
+        "turns": { "type": "boolean" },
+        "pattern": {
+          "type": "string",
+          "description": "The id of a pattern a patterns file defines (trmtr-api 1.1.0), drawn in place of look wherever the TRMTR knows it. An older TRMTR draws look.",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+        }
       },
       "required": ["blocks"],
       "minProperties": 2,
@@ -144,6 +156,69 @@
         "entities": { "$ref": "#/$defs/entityList" },
         "multiplier": { "type": "number", "minimum": 0.0, "maximum": 4.0 },
         "group": { "type": "string", "enum": ["hostile", "passive", "villager"] }
+      },
+      "required": ["entities"],
+      "minProperties": 2,
+      "additionalProperties": false
+    },
+    "patternsEntry": {
+      "type": "object",
+      "description": "A wear look of the file's own, read from trmtr-api 1.1.0 (requires 1.1).",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The pattern's own id, ns:name in lower case, which a looks entry's pattern names.",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+        },
+        "fallback": {
+          "type": "string",
+          "enum": ["grass", "dirt", "sand", "polish", "crack", "smooth", "crack_lite", "smooth_heavy", "dirt_lite",
+                   "smooth_crack", "smooth_dirt", "crack_dirt", "crack_dirt_lite", "flesh", "taint",
+                   "sculk", "cloud", "sand_trodden", "gravel_parted", "cobble_polished", "snow_packed",
+                   "ice_scuffed", "nether_charred", "end_bleached"]
+        },
+        "base": {
+          "type": "string",
+          "enum": ["dirt", "sand", "polish", "crack", "smooth", "crack_lite", "smooth_heavy", "dirt_lite",
+                   "smooth_crack", "smooth_dirt", "crack_dirt", "crack_dirt_lite", "flesh", "taint",
+                   "sculk", "cloud", "sand_trodden", "gravel_parted", "cobble_polished", "snow_packed",
+                   "ice_scuffed", "nether_charred", "end_bleached"]
+        },
+        "noiseScale": { "type": "number", "minimum": 1.0, "maximum": 16.0 },
+        "edgeSoftness": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "direction": { "type": "string", "enum": ["none", "centre", "edges", "along", "across"] },
+        "falloff": { "type": "number", "minimum": 0.25, "maximum": 4.0 },
+        "roughness": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "reach": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "mask": { "$ref": "#/$defs/texture" },
+        "blocks": { "$ref": "#/$defs/blockList" }
+      },
+      "required": ["id", "fallback"],
+      "additionalProperties": false
+    },
+    "squares": {
+      "title": "list of squares",
+      "description": "Each square is [right, ahead, share]: whole blocks from the mover across and along its heading, each -3 to 3 and not both 0, and the share of the step it takes, 0 to 1.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": { "type": "number", "minimum": -3, "maximum": 3 },
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "minItems": 1,
+      "maxItems": 24
+    },
+    "spreadsEntry": {
+      "type": "object",
+      "description": "Where a mover's step, mount or blast spreads wear, read from trmtr-api 1.1.0 (requires 1.1).",
+      "properties": {
+        "entities": { "$ref": "#/$defs/entityList" },
+        "step": { "$ref": "#/$defs/squares" },
+        "mount": { "$ref": "#/$defs/squares" },
+        "blastReach": { "type": "number", "minimum": 0.25, "maximum": 4.0 },
+        "blastFalloff": { "type": "number", "minimum": 0.25, "maximum": 4.0 },
+        "blastRagged": { "type": "boolean" }
       },
       "required": ["entities"],
       "minProperties": 2,
@@ -189,6 +264,28 @@
         "requires": { "$ref": "#/$defs/requires" },
         "_": { "$ref": "#/$defs/note" },
         "entries": { "type": "array", "items": { "$ref": "#/$defs/wearersEntry" }, "maxItems": 4096 }
+      },
+      "required": ["format", "entries"],
+      "additionalProperties": false
+    },
+    "patterns": {
+      "type": "object",
+      "properties": {
+        "format": { "$ref": "#/$defs/formatOne" },
+        "requires": { "$ref": "#/$defs/requires" },
+        "_": { "$ref": "#/$defs/note" },
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/patternsEntry" }, "maxItems": 4096 }
+      },
+      "required": ["format", "entries"],
+      "additionalProperties": false
+    },
+    "spreads": {
+      "type": "object",
+      "properties": {
+        "format": { "$ref": "#/$defs/formatOne" },
+        "requires": { "$ref": "#/$defs/requires" },
+        "_": { "$ref": "#/$defs/note" },
+        "entries": { "type": "array", "items": { "$ref": "#/$defs/spreadsEntry" }, "maxItems": 4096 }
       },
       "required": ["format", "entries"],
       "additionalProperties": false

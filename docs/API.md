@@ -1,4 +1,4 @@
-# The TRMTR Java API (trmtr-api 1.0.1)
+# The TRMTR Java API (trmtr-api 1.1.0)
 
 Most of what a mod wants from TRMT: Reimagined - which of its blocks wear, how they look, what shape they sink into,
 which of its mobs wear the ground - is data, and `FORMAT.md` covers it without any Java. The Java API is for the rest:
@@ -18,12 +18,12 @@ repositories {
     maven { url "https://raw.githubusercontent.com/Xeptix/TRMTR-API/main/maven" }
 }
 dependencies {
-    compileOnly "com.trmtgtnh:trmtr-api:1.0.1"
+    compileOnly "com.trmtgtnh:trmtr-api:1.1.0"
 }
 ```
 
-or, from Modrinth's Maven (`https://api.modrinth.com/maven`), `compileOnly "maven.modrinth:trmtr-api:1.0.1"`. On
-Modrinth, trmtr-api 1.0.1 is one version for each loader family (Fabric, Forge and NeoForge), all numbered 1.0.1; each
+or, from Modrinth's Maven (`https://api.modrinth.com/maven`), `compileOnly "maven.modrinth:trmtr-api:1.1.0"`. On
+Modrinth, trmtr-api 1.1.0 is one version for each loader family (Fabric, Forge and NeoForge), all numbered 1.1.0; each
 jar holds the same classes as the GitHub Maven's, with only its own loader's metadata beside them, so whichever one
 Modrinth's Maven hands back compiles the same. The jar names no game class, so plain `compileOnly` works under Loom and
 ForgeGradle alike.
@@ -34,6 +34,13 @@ is needed: no registration call, no event, no dependency at run time.
 - **Never shade the API into your jar.** TRMTR carries these classes in its own jar in every edition and is their only
   provider. TRMTR checks at start that the API came from its own jar, and if another jar carries a copy it names that
   jar once in the log.
+- **An older trmtr-api jar beside TRMTR stops the game.** Where a loader puts every mod on one class path, a trmtr-api
+  jar in the mods folder may be the copy whose classes load first, and an older one lacks what was added since. From
+  1.1, TRMTR reads the version the loaded classes declare, and when it is older than its own the game stops at start,
+  on every loader, saying which file to delete: on Forge and NeoForge on the loader's own error screen, on 1.7.10 and
+  1.12.2 on a screen of TRMTR's own, on a server in the crash it stops on, and in every case in the log. On Fabric,
+  TRMTR's own metadata also names any `trmtr-api` before 1.1.0 as one it breaks with, so Fabric Loader stops on its own
+  screen, naming the file, before the game starts. A newer trmtr-api jar is let be: a minor only adds.
 - **Without TRMTR installed, your plugin is never loaded** and no API class is touched, so a mod can support TRMTR
   without requiring it.
 - **The plugin is loaded once**, after TRMTR has read the data files and before it first works out which block is in
@@ -41,9 +48,11 @@ is needed: no registration call, no event, no dependency at run time.
 
 ## The surface
 
-This is the whole public surface of 1.0: 1.0.1 is a patch and changes none of it. Bodies are TRMTR's own and left out.
-`surface-1.0.0.txt` is the same surface as a list, one line per member, and is what each later version is checked
-against.
+This is the whole public surface of 1.1. Bodies are TRMTR's own and left out. `surface-1.1.0.txt` is the same surface
+as a list, one line per member, and is what each later version is checked against; `surface-1.0.0.txt` is 1.0's, which
+1.1 only adds to: `Inspection` and `Queries.inspect`, marked (1.1) below. 1.1's wear patterns and spreads are data
+(`FORMAT.md`, "patterns/" and "spreads/") and add nothing to the Java surface: a plugin gives such a file through
+`Registrar.data` as any other kind.
 
 ```java
 package com.trmtgtnh.api;
@@ -58,7 +67,7 @@ import java.util.List;
 /** Where a mod reaches TRMTR. */
 public final class TrmtrApi {
     /** This API's version, which is not the mod's. */
-    public static final String VERSION = "1.0.1";
+    public static final String VERSION = "1.1.0";
     /** TRMTR itself. Set before any plugin is called. */
     public static Trmtr get() { ... }
 }
@@ -111,6 +120,30 @@ public interface Queries {
     int chainLengthAt(Object level, int x, int y, int z);
     /** Null when the ground there is unworn. A client's world or a server's, on that world's thread. */
     Wear wearAt(Object level, int x, int y, int z);
+    /** (1.1) What TRMTR knows of a position beyond its record. That world's thread; on a client, asks the server. */
+    Inspection inspect(Object level, int x, int y, int z);
+}
+
+/** (1.1) One position, from Queries.inspect: a snapshot. */
+@ImplementedByTrmtr
+public interface Inspection {
+    /** Whether the server's figures are here: always on a server, on a client once its answer has arrived. */
+    boolean told();
+    /** 0 to 1; -1 where not told. */
+    float towardNext();
+    /** In-game seconds; 0 healing now; -1 never by time alone, or not told. */
+    int recoversInSeconds();
+    /** In-game seconds; -1 where not told. */
+    int lastStepSeconds();
+    /** 0 to 3, on any block, worn or not. */
+    int reinforcement();
+    boolean wardsHostile();
+    boolean wardsPassive();
+    /** 0 to 15, kept through a heal; it glows only where drawn() is true. */
+    int pathLight();
+    int pathLightColor();
+    boolean drawn();
+    Wear wear();
 }
 
 @ImplementedByTrmtr
@@ -209,7 +242,7 @@ public interface WearDraw {
   own chain once a data file gives that block a `wearsThroughTo` of its own (`FORMAT.md`, "families/"): the same
   length as its family's, except a grass block's, whose list decides the depth its run sinks to.
   `wearAt` reads the record at a position: on the server, the whole record; on a client, what the server has sent
-  it, with `progress()` -1.
+  it, with `progress()` -1. `inspect` (1.1) answers the rest: "Inspecting a position" below.
 - **Asking about a block on 1.7.10.** A 1.7.10 `Block` is not the whole block: its metadata, which a family can be
   chosen by, is held in the world beside it, so a `Block` on its own cannot say which of its metadata values is
   meant. `familyOf(Object)` therefore answers for a `Block` only when every one of its metadata values is in the same
@@ -248,6 +281,42 @@ public interface WearDraw {
   sprites and tints, and the light; `quad` and `box` add geometry, with `box` taking a stage so the shape can deepen as
   the ground wears. `nativeContext()` is the edition's own drawing object, for a mod that needs more than `quad` and
   `box`. Returning false hands the block back to TRMTR.
+
+## Inspecting a position
+
+`Queries.inspect` (1.1) is what a tooltip needs beyond the record, on a client as on a server, and the same in every
+edition.
+
+- **The server's figures.** `towardNext()` is how far wear has come toward the next step, 0 to 1, the "toward next" of
+  TRMTR's own tooltips, reinforcement counted; `recoversInSeconds()` the in-game seconds until the ground heals a step,
+  0 while it heals now and -1 where it never will by time alone (healing off, ground that heals only in the rain);
+  `lastStepSeconds()` the in-game seconds since anything last wore it. Each is -1 on ground with nothing drawn, whose
+  wear counts toward no step a player can see. An in-game day is 1,200 of these seconds.
+- **On any block, worn or not.** `reinforcement()` (0 to 3), `wardsHostile()` and `wardsPassive()` are kept on unworn
+  ground as on worn, which `wearAt`, null there, cannot say. `pathLight()` (0 to 15) and `pathLightColor()` (0 to 15, the
+  path light's palette in order) are the light kept there: ground healed back to untouched keeps its light for when it
+  wears again, and the light glows only where `drawn()` is true. A feature switched off in TRMTR's settings reads as
+  none.
+- **Whether a square is drawn.** `drawn()`, on a client, is whether that client draws a worn square there. It is false
+  where the record stands but nothing is drawn, under a block that client's settings hide wear beneath, say, which
+  `wearAt` cannot tell, as it answers for the record. On a server it is whether the record is one a client is sent to
+  draw.
+- **A client asks the server.** On a client `inspect` sends the server a request for the position, at once and then
+  once a second while a mod keeps asking, the second counted in the client's ticks however often a mod asks in one.
+  One position is held at a time, the last one asked about, apart from TRMTR's own crosshair, so a mod asking about
+  one block and the player's tooltip about another never take each other's answers. Until the server's answer for the
+  position arrives, `told()` is false and every figure that is the server's reads as nothing (-1, 0 or false); the
+  path light, `drawn()` and the record are the client's own and are there at once, and so is the reinforcement of a
+  drawn record. The server answers only for a position within 64 blocks of the player, and only where it holds a record,
+  so on plain ground `told()` stays false. An answer that stops coming is dropped within two seconds, which is how a
+  client learns a ward or a reinforcement was taken off, and a position asked about again after a pause is not
+  believed until it is answered afresh.
+- **A ghost outliving its record, one tick's race.** Between a record leaving a client and the painter taking its
+  square back, a ghost stands with no record behind it, for a tick. The square is still drawn worn, and answered so:
+  `drawn()` is true and `wearAt` answers it as it is drawn, its family taken to be what it is drawn as, at its stage,
+  unsunk, unpinned and unreinforced. On 1.7.10 the ghost itself is what is drawn - its block the stand-in of the family
+  it shows, its metadata the stage; from 1.12.2, where a ghost carries no family or stage of its own, the client keeps
+  the record the ghost left for that tick and draws the ghost from it.
 
 ## Chunk loading
 
@@ -288,14 +357,15 @@ server code may.
 - **`quad` adds** one quad over what is left: four corners, x y z each, counter-clockwise seen from the side it faces;
   uv four pairs, 0 to 1 across the block's own sprite on `face`; tint `0xRRGGBB`, multiplied with that face's light.
   From 26.1 a quad holds no color of its own, so it takes one of sixteen tint slots of the block: the first sixteen
-  colors of a draw are told apart, and any past them takes the sixteenth's.
+  colors of a draw are told apart, and any past them takes the nearest of those sixteen.
 - **Light.** A hooked block is drawn flat, with no smooth lighting. An outer side and the underside are lit by the cell
   each looks into; the top, the floors and walls a cut opens, and every `quad` by the cell above the block, which is what
   `light()` reports. So a cut is lit as the ground beside it is, however deep it goes. A quad put straight into
   `nativeContext()` is the mod's own: on the editions where that is a list of baked quads it goes with no side and the
-  game lights it from where it stands, which under a cut is dark. What falls short of this, each still drawn: Embeddium
-  on 1.16.5 and a Canvas material on 1.16.5 keep smooth lighting, so a cut's corners draw darker than its middle; OptiFine
-  from 1.16.5 is not held to it.
+  game lights it from where it stands, which under a cut is dark. What falls short of this, each still drawn: OptiFine
+  from 1.16.5 is not held to it; under Embeddium on 1.16.5, the first build of a block's section after the hook starts
+  or stops drawing it lights it as the build before did, and on a server running a TRMTR build older than 1.0.2 the
+  block keeps smooth lighting, so a cut's corners draw darker than its middle.
 - **Nothing is drawn until `draw` returns true.** What `box` and `quad` were given is kept and drawn after, so a hook
   that returns false or throws leaves nothing behind and TRMTR draws the block as usual. If TRMTR cannot draw what was
   asked for (a picture that will not resolve or a face with none, say), it takes back what it had written, and what
